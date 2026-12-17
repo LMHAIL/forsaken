@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#05070b">
 <meta name="description" content="FORSAKEN // NIGHTFALL — a single-player or peer-to-peer multiplayer asymmetric horror game. Repair generators, cut the clock, outlast the night, or become The Hollow and hunt the survivors.">
-<title>FORSAKEN // NIGHTFALL</title>
+<title>FORSAKEN // NIGHTFALL — CINEMATIC DREAD</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -1646,6 +1646,74 @@ function buildStaticArt() {
     }
   }
 
+  // CINEMATIC MATERIAL PASS — layered concrete wear, damp staining, debris and rust.
+  // This is baked once into the map canvas, so it adds detail without per-frame cost.
+  const mat = mulberry32(771903);
+  for (let cy = 1; cy < ROWS - 1; cy++) {
+    for (let cx = 1; cx < COLS - 1; cx++) {
+      const cell = MAP.grid[cy][cx];
+      const px = cx * TILE, py = cy * TILE;
+      if (cell === 0) {
+        // Subtle aggregate in the concrete: many tiny tonal grains, not a flat noise filter.
+        for (let k = 0; k < 9; k++) {
+          const gx = px + 4 + mat() * (TILE - 8), gy = py + 4 + mat() * (TILE - 8);
+          const r = 0.35 + mat() * 1.15;
+          x.fillStyle = mat() > 0.48 ? `rgba(185,202,220,${0.025 + mat() * 0.045})` : `rgba(0,0,0,${0.035 + mat() * 0.06})`;
+          x.beginPath(); x.arc(gx, gy, r, 0, TAU); x.fill();
+        }
+        // Irregular damp marks and old rust-coloured floor stains.
+        if (mat() > 0.77) {
+          const sx = px + 8 + mat() * 32, sy = py + 8 + mat() * 32;
+          x.save(); x.translate(sx, sy); x.rotate(mat() * TAU);
+          const stain = x.createRadialGradient(0, 0, 2, 0, 0, 17 + mat() * 16);
+          stain.addColorStop(0, mat() > 0.52 ? 'rgba(42,61,69,0.24)' : 'rgba(69,27,28,0.18)');
+          stain.addColorStop(0.65, mat() > 0.52 ? 'rgba(27,45,53,0.12)' : 'rgba(56,24,28,0.09)');
+          stain.addColorStop(1, 'rgba(0,0,0,0)');
+          x.fillStyle = stain; x.beginPath(); x.ellipse(0, 0, 12 + mat() * 15, 5 + mat() * 8, 0, 0, TAU); x.fill();
+          x.restore();
+        }
+        // Scattered paper, chips of plaster and occasional glass glints.
+        if (mat() > 0.968) {
+          const dx = px + 10 + mat() * 25, dy = py + 10 + mat() * 25, rot = mat() * TAU;
+          x.save(); x.translate(dx, dy); x.rotate(rot);
+          x.fillStyle = 'rgba(174,174,158,0.19)';
+          x.beginPath(); x.moveTo(-5,-3); x.lineTo(4,-4); x.lineTo(6,2); x.lineTo(-2,4); x.closePath(); x.fill();
+          x.strokeStyle = 'rgba(230,239,239,0.18)'; x.lineWidth = 0.8;
+          x.beginPath(); x.moveTo(-3,-1); x.lineTo(3,1); x.stroke();
+          x.restore();
+        }
+      } else if (cell === 1) {
+        // Mineral streaks running down old wall blocks, plus hairline fractures.
+        if (mat() > 0.32) {
+          const sx = px + 7 + mat() * (TILE - 14), sy = py + 7;
+          const len = 7 + mat() * 29;
+          const wg = x.createLinearGradient(sx, sy, sx + 3, sy + len);
+          wg.addColorStop(0, 'rgba(0,0,0,0.22)'); wg.addColorStop(0.6, 'rgba(24,31,42,0.12)'); wg.addColorStop(1, 'rgba(0,0,0,0)');
+          x.strokeStyle = wg; x.lineWidth = 1 + mat() * 2.2;
+          x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + (mat() - 0.5) * 4, sy + len); x.stroke();
+        }
+        if (mat() > 0.87) {
+          const sx = px + 11 + mat() * 23, sy = py + 13 + mat() * 18;
+          x.strokeStyle = 'rgba(0,0,0,0.38)'; x.lineWidth = 1;
+          x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + 4, sy + 6); x.lineTo(sx + 1, sy + 12); x.lineTo(sx + 7, sy + 18); x.stroke();
+          x.strokeStyle = 'rgba(190,202,216,0.08)'; x.beginPath(); x.moveTo(sx + 1, sy); x.lineTo(sx + 5, sy + 6); x.stroke();
+        }
+      }
+    }
+  }
+  // A few broad damp trails catch the light when the flashlight passes over them.
+  for (let i = 0; i < 24; i++) {
+    let cx = 2 + mat() * (COLS - 4), cy = 2 + mat() * (ROWS - 4);
+    if (MAP.grid[Math.floor(cy)][Math.floor(cx)] !== 0) continue;
+    const sx = cx * TILE, sy = cy * TILE, len = 26 + mat() * 74;
+    x.save(); x.translate(sx, sy); x.rotate(mat() * TAU);
+    x.fillStyle = 'rgba(14,30,36,0.12)';
+    x.beginPath(); x.ellipse(0, 0, len * 0.55, 4 + mat() * 5, 0, 0, TAU); x.fill();
+    x.strokeStyle = 'rgba(160,190,200,0.055)'; x.lineWidth = 1;
+    x.beginPath(); x.ellipse(-2, -1, len * 0.42, 2.2, 0, Math.PI * 0.08, Math.PI * 1.05); x.stroke();
+    x.restore();
+  }
+
   staticMapCv = c;
 
   // minimap base
@@ -3231,7 +3299,7 @@ function findHauntPoint() {
   for (let i = 0; i < 52; i++) {
     const side = Math.random() < 0.5 ? -1 : 1;
     const a = p.aimAngle + side * rand(0.95, 2.72);
-    const r = rand(185, 390);
+    const r = rand(145, 350);
     const x = p.x + Math.cos(a) * r;
     const y = p.y + Math.sin(a) * r;
     if (x < TILE * 1.5 || y < TILE * 1.5 || x > WORLD_W - TILE * 1.5 || y > WORLD_H - TILE * 1.5) continue;
@@ -3263,7 +3331,7 @@ function triggerHaunting() {
   } else if (roll < 0.77) {
     const lines = G.playerIsKiller
       ? ['THEY CAN HEAR YOU', 'THE DEAD ARE STILL WATCHING', 'YOU ARE NOT THE FIRST']
-      : ['DON’T TURN AROUND', 'IT IS LEARNING YOUR VOICE', 'SOMEONE IS IN THE WALLS', 'KEEP THE LIGHT MOVING', 'I AM STANDING WHERE YOU CANNOT SEE', 'THAT IS NOT YOUR FOOTSTEP'];
+      : ['DON’T TURN AROUND', 'IT IS LEARNING YOUR VOICE', 'SOMEONE IS IN THE WALLS', 'KEEP THE LIGHT MOVING', 'I AM STANDING WHERE YOU CANNOT SEE', 'THAT IS NOT YOUR FOOTSTEP', 'YOU COUNTED FOUR HEARTBEATS. THERE WERE FIVE.', 'THE FOOTSTEPS STOPPED WHEN YOU DID.', 'IT IS WAITING AT THE NEXT DOOR.', 'YOU DID NOT COME HERE ALONE'];
     h.whisper = { text: choice(lines), life: 2.15, maxLife: 2.15 };
     h.static = Math.max(h.static, 0.9);
     AudioSys.whisper();
@@ -3281,7 +3349,7 @@ function triggerHaunting() {
     if (Math.random() < 0.45) AudioSys.distantScream(); else AudioSys.creak();
     h.whisper = { text: '…DID YOU HEAR THAT?', life: 1.75, maxLife: 1.75 };
   }
-  h.nextAt = G.time + rand(11, 19);
+  h.nextAt = G.time + rand(8.5, 15.5);
 }
 
 function updateHaunting(dt) {
@@ -4073,13 +4141,80 @@ function drawMotes() {
   ctx.restore();
 }
 
+/* Moving environmental layers: low fog, hanging cable, leaking pipes and a failing warning lamp. */
+function drawCinematicEnvironment() {
+  const t = G.time;
+  ctx.save();
+  // Low ground fog drifts through corridors in separate depth bands.
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 7; i++) {
+    const span = WORLD_W + 380;
+    const x0 = ((i * 337 + t * (7 + (i % 3) * 3)) % span) - 190;
+    const y0 = 260 + ((i * 181) % (WORLD_H - 520)) + Math.sin(t * 0.22 + i * 1.7) * 24;
+    const rx = 120 + (i % 3) * 42, ry = 20 + (i % 2) * 10;
+    const fog = ctx.createRadialGradient(x0, y0, 0, x0, y0, rx);
+    fog.addColorStop(0, `rgba(118,137,158,${0.038 + 0.012 * Math.sin(t * 0.5 + i)})`);
+    fog.addColorStop(0.55, 'rgba(86,105,128,0.022)');
+    fog.addColorStop(1, 'rgba(60,78,100,0)');
+    ctx.fillStyle = fog; ctx.beginPath(); ctx.ellipse(x0, y0, rx, ry, Math.sin(t * 0.12 + i) * 0.08, 0, TAU); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Cable drops from ceiling beams. The slow, pendulum motion gives the rooms depth.
+  const chains = [
+    [9.3*TILE, 10.2*TILE, 42, 0.4], [32.2*TILE, 10.7*TILE, 54, 2.1],
+    [15.1*TILE, 19.1*TILE, 37, 3.7], [26.9*TILE, 19.5*TILE, 48, 5.3]
+  ];
+  ctx.lineCap = 'round';
+  for (const [ax, ay, len, seed] of chains) {
+    const swing = Math.sin(t * 0.72 + seed) * 0.13;
+    const ex = ax + Math.sin(swing) * len, ey = ay + Math.cos(swing) * len;
+    ctx.strokeStyle = 'rgba(3,6,10,0.78)'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(ax + Math.sin(swing) * 8, ay + len * 0.55, ex, ey); ctx.stroke();
+    ctx.strokeStyle = 'rgba(129,143,157,0.25)'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(ax - 0.8, ay); ctx.lineTo(ex - 0.8, ey - 1); ctx.stroke();
+    ctx.fillStyle = 'rgba(145,153,160,0.38)'; ctx.beginPath(); ctx.arc(ex, ey, 2.2, 0, TAU); ctx.fill();
+  }
+
+  // Pipe leaks: falling droplets and soft, expanding rings in old puddles.
+  const leaks = [[10.8*TILE,13.2*TILE,0.2],[30.4*TILE,17.1*TILE,1.1],[18.1*TILE,20.3*TILE,2.3],[25.7*TILE,9.8*TILE,3.2]];
+  for (const [lx, ly, phase] of leaks) {
+    const cycle = (t * 0.58 + phase) % 1;
+    const dropY = ly + cycle * 26;
+    ctx.strokeStyle = `rgba(150,190,211,${0.16 * (1-cycle)})`; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(lx, ly - 4); ctx.lineTo(lx, dropY); ctx.stroke();
+    ctx.fillStyle = `rgba(190,220,235,${0.22 * (1-cycle)})`;
+    ctx.beginPath(); ctx.ellipse(lx, dropY, 1.2, 2.1, 0, 0, TAU); ctx.fill();
+    const ripple = (t * 0.58 + phase + 0.15) % 1;
+    ctx.strokeStyle = `rgba(155,194,207,${0.12 * (1-ripple)})`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(lx, ly + 29, 3 + ripple * 11, 1.2 + ripple * 3.4, 0, 0, TAU); ctx.stroke();
+  }
+
+  // An intermittent emergency lamp sweeps a faint red wash across the central hall.
+  const bx = 20.5 * TILE, by = 10.6 * TILE;
+  const blink = Math.pow(Math.max(0, Math.sin(t * 2.25)), 8);
+  if (blink > 0.015) {
+    const beamAngle = t * 0.72;
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.06 + blink * 0.12;
+    const beam = ctx.createRadialGradient(bx, by, 0, bx, by, 310);
+    beam.addColorStop(0, 'rgba(255,35,52,0.42)'); beam.addColorStop(1, 'rgba(255,20,40,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.arc(bx, by, 310, beamAngle - 0.28, beamAngle + 0.28); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(255,50,60,${0.18 + blink * 0.35})`; ctx.beginPath(); ctx.arc(bx, by, 3.5, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 /* A fleeting watcher, seen only when the player looks into the dark. */
 function drawHauntingApparition() {
   const a = G.haunt && G.haunt.apparition;
   if (!a) return;
   const fadeIn = smoothstep(0, 0.28, a.maxLife - a.life);
   const fadeOut = smoothstep(0, 0.8, a.life);
-  const alpha = clamp(Math.min(fadeIn, fadeOut) * (a.exposed ? 0.72 : 1), 0, 0.78);
+  const alpha = clamp(Math.min(fadeIn, fadeOut) * (a.exposed ? 0.78 : 1), 0, 0.86);
   if (alpha <= 0.01) return;
   const sway = Math.sin(G.time * 3.1 + a.seed) * 1.8;
   ctx.save();
@@ -4134,6 +4269,7 @@ function drawWorld() {
   ctx.drawImage(staticMapCv, 0, 0);
   drawDecals();
   drawMotes();
+  drawCinematicEnvironment();
   drawHauntingApparition();
   drawExit();
   for (const g of G.gens) drawGen(g);
@@ -4354,7 +4490,8 @@ function drawSurvivor(s) {
     ctx.strokeStyle = `rgba(88,224,255,${0.3 + 0.25 * pr})`; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(s.x, s.y + 2, 24 + pr * 2, 0, TAU); ctx.stroke();
     ctx.save();
-    ctx.translate(s.x, s.y); ctx.rotate(s.angle);
+    const breath = 1 + Math.sin(t * 2.6 + s.seed) * 0.028;
+    ctx.translate(s.x, s.y); ctx.rotate(s.angle); ctx.scale(breath, breath);
     // legs
     ctx.fillStyle = '#161c26';
     ctx.beginPath(); ctx.ellipse(-17, -5, 6, 4.5, 0, 0, TAU); ctx.fill();
@@ -4405,7 +4542,9 @@ function drawSurvivor(s) {
   }
 
   const walk = s.moving ? Math.sin(t * (s.sprinting ? 18 : 11) + s.seed) : 0;
-  const bob = s.moving ? Math.abs(walk) * 1.6 : 0;
+  const idleBreath = !s.moving ? Math.sin(t * 2.2 + s.seed) * 0.7 : 0;
+  const bob = s.moving ? Math.abs(walk) * (s.sprinting ? 2.4 : 1.6) : idleBreath;
+  const strideLean = s.sprinting ? walk * 0.065 : s.moving ? walk * 0.025 : Math.sin(t * 1.1 + s.seed) * 0.012;
 
   const shrouded = s.shroudUntil > G.time;
   if (shrouded) {
@@ -4427,8 +4566,8 @@ function drawSurvivor(s) {
   ctx.save();
   if (shrouded) ctx.globalAlpha = s.isPlayer ? 0.6 : 0.34;
   ctx.translate(s.x, s.y - bob);
-  ctx.rotate(s.angle);
-  if (s.sprinting) ctx.rotate(walk * 0.035);
+  ctx.rotate(s.angle + strideLean);
+  if (s.sprinting) ctx.rotate(walk * 0.055);
   // legs / boots
   for (const side of [-1, 1]) {
     const lx = -2 + walk * 5 * side;
@@ -4464,6 +4603,10 @@ function drawSurvivor(s) {
   ctx.beginPath(); ctx.moveTo(-1, -8.5); ctx.lineTo(-1, 8.5); ctx.stroke();
   ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.3;
   ctx.beginPath(); ctx.moveTo(-7, -7.2); ctx.lineTo(2, -7.2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.34)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(-8, 3.5); ctx.lineTo(-2, 6.5); ctx.moveTo(5, -5.5); ctx.lineTo(8, -1.5); ctx.stroke();
+  ctx.fillStyle = 'rgba(205,214,220,0.16)';
+  ctx.beginPath(); ctx.ellipse(-4, 1.5, 2.2, 4.8, -0.3, 0, TAU); ctx.fill();
   // backpack + clasp
   ctx.fillStyle = 'rgba(8,12,18,0.5)';
   roundRectPath(ctx, -12.5, -6.5, 7.5, 13, 3); ctx.fill();
@@ -4572,9 +4715,10 @@ function drawKiller(k) {
 
   ctx.save();
   ctx.translate(k.x, k.y);
-  const breathe = 1 + Math.sin(t * 2.4) * 0.024 + (k.attackTimer > 0 ? 0.06 : 0);
+  const breathe = 1 + Math.sin(t * 1.75) * 0.032 + (k.attackTimer > 0 ? 0.075 : 0) + (k.howlAnim > 0 ? 0.045 : 0);
+  const neckTilt = Math.sin(t * 0.83 + (k.targetId ? 1.3 : 0)) * 0.045;
   ctx.scale(breathe, breathe);
-  ctx.rotate(k.faceAngle);
+  ctx.rotate(k.faceAngle + neckTilt);
   // drifting smoke / cloak wisps
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -4630,6 +4774,11 @@ function drawKiller(k) {
   ctx.beginPath(); ctx.ellipse(3, 0, 13, 12, 0, 0, TAU); ctx.fill();
   ctx.strokeStyle = 'rgba(150,170,205,0.14)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.ellipse(3, 0, 13, 12, 0, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = 'rgba(115,129,152,0.25)'; ctx.lineWidth = 1.35;
+  for (let rib = -2; rib <= 2; rib++) {
+    const yy = rib * 4.2;
+    ctx.beginPath(); ctx.moveTo(-3, yy - 3); ctx.quadraticCurveTo(5 + Math.sin(t * 2 + rib) * 1.2, yy, -2, yy + 3); ctx.stroke();
+  }
   // arms / claws
   const atk = k.attackTimer > 0 ? 1 - clamp(k.attackTimer / TUNE.attackWindup, 0, 1) : 0;
   const reach = k.lungeTimer > 0 ? 9 : 0;
@@ -4662,6 +4811,13 @@ function drawKiller(k) {
   ctx.strokeStyle = 'rgba(30,30,40,0.55)'; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(11.5, -6); ctx.lineTo(8.5, -1); ctx.lineTo(11.5, 3); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(5.5, -6.5); ctx.lineTo(3.5, 0); ctx.lineTo(5.5, 6.5); ctx.stroke();
+  // Hairline fractures and a narrow, almost human mouth cut into the mask.
+  ctx.strokeStyle = 'rgba(37,31,34,0.68)'; ctx.lineWidth = 0.85;
+  ctx.beginPath(); ctx.moveTo(1,-8); ctx.lineTo(-1,-4); ctx.lineTo(2,-1); ctx.lineTo(-2,3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(15,5); ctx.lineTo(12,7); ctx.lineTo(10,9); ctx.stroke();
+  ctx.fillStyle = '#100b10'; ctx.beginPath(); ctx.ellipse(10, 6.9, 4.5, 1.25 + Math.sin(t * 3.6) * 0.22, -0.12, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(215,208,194,0.44)'; ctx.lineWidth = 0.65;
+  ctx.beginPath(); ctx.moveTo(7,7); ctx.lineTo(8.6,8.1); ctx.lineTo(10,7); ctx.lineTo(11.6,8.1); ctx.lineTo(13,7); ctx.stroke();
   // eyes with glow
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const sy of [-3.6, 3.6]) {
@@ -4762,10 +4918,12 @@ function drawLampGlow() {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const l of MAP.lamps) {
-    const baseFl = 0.72 + 0.2 * Math.sin(t * 6 + l.seed) * Math.sin(t * 2.1 + l.seed * 1.7);
-    const outage = G.haunt && G.haunt.blackout > 0 ? (0.12 + 0.88 * Math.max(0, Math.sin(t * 31 + l.seed * 6))) : 1;
+    const danger = clamp((G.ui && G.ui.danger) || 0, 0, 1);
+    const baseFl = 0.70 + 0.22 * Math.sin(t * 5.8 + l.seed) * Math.sin(t * 2.0 + l.seed * 1.7);
+    const threatFlicker = danger > 0.12 ? (0.52 + 0.48 * Math.max(0, Math.sin(t * (13 + danger * 12) + l.seed * 7))) : 1;
+    const outage = G.haunt && G.haunt.blackout > 0 ? (0.08 + 0.92 * Math.max(0, Math.sin(t * 31 + l.seed * 6))) : threatFlicker;
     const fl = baseFl * outage;
-    const r = 108;
+    const r = 108 + danger * 26;
     const gr = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, r);
     gr.addColorStop(0, `rgba(255,166,92,${0.3 * fl})`);
     gr.addColorStop(0.45, `rgba(255,140,70,${0.1 * fl})`);
@@ -5112,7 +5270,23 @@ function drawHorrorOverlay() {
     fog.addColorStop(1, 'rgba(20,0,8,0)');
     ctx.fillStyle = fog; ctx.fillRect(cx-faceW*1.4, cy-faceH*0.9, faceW*2.8, faceH*1.8);
     ctx.fillStyle = '#010106';
-    ctx.beginPath(); ctx.ellipse(cx, cy, faceW*0.48, faceH*0.54, 0, 0, TAU); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx-faceW*0.43, cy-faceH*0.38);
+    ctx.quadraticCurveTo(cx-faceW*0.58, cy-faceH*0.05, cx-faceW*0.34, cy+faceH*0.43);
+    ctx.quadraticCurveTo(cx, cy+faceH*0.61, cx+faceW*0.34, cy+faceH*0.43);
+    ctx.quadraticCurveTo(cx+faceW*0.58, cy-faceH*0.05, cx+faceW*0.43, cy-faceH*0.38);
+    ctx.quadraticCurveTo(cx, cy-faceH*0.67, cx-faceW*0.43, cy-faceH*0.38);
+    ctx.closePath(); ctx.fill();
+    // Mouth-like void, with broken pale teeth barely visible inside.
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, cy+faceH*0.27, faceW*0.22, faceH*0.13, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(215,207,196,0.42)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(cx-faceW*0.17, cy+faceH*0.25); ctx.lineTo(cx-faceW*0.10, cy+faceH*0.30); ctx.lineTo(cx-faceW*0.03, cy+faceH*0.24); ctx.lineTo(cx+faceW*0.04, cy+faceH*0.31); ctx.lineTo(cx+faceW*0.12, cy+faceH*0.24); ctx.stroke();
+    // Thin black tears descending from the eye sockets.
+    ctx.strokeStyle = 'rgba(0,0,0,0.92)'; ctx.lineWidth = Math.max(2, faceW*0.012); ctx.lineCap = 'round';
+    for (const side of [-1,1]) {
+      const ex = cx + side * faceW * 0.22;
+      ctx.beginPath(); ctx.moveTo(ex, cy-faceH*0.04); ctx.quadraticCurveTo(ex+side*4, cy+faceH*0.10, ex-side*3, cy+faceH*0.22); ctx.stroke();
+    }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const side of [-1, 1]) {
       const ex = cx + side * faceW * 0.22, ey = cy - faceH * 0.08;
@@ -5148,10 +5322,12 @@ function render() {
   if (G.screen === 'menu') { drawMenuScene(); return; }
   if (!G.player) { ctx.fillStyle = '#05070b'; ctx.fillRect(0, 0, w, h); return; }
 
-  const sh = G.camera.shake;
-  camRX = G.camera.x + (Math.random() - 0.5) * sh * 2;
-  camRY = G.camera.y + (Math.random() - 0.5) * sh * 2;
-  view.zoomCur = view.zoom * (1 + (G.camera.punch || 0));
+  const sh = (G.camera.shake || 0) * (Settings.shake == null ? 1 : Settings.shake);
+  // Layered sine displacement is smoother than per-frame random camera jitter.
+  camRX = G.camera.x + (Math.sin(G.time * 43.7) * 0.62 + Math.sin(G.time * 71.3) * 0.38) * sh;
+  camRY = G.camera.y + (Math.cos(G.time * 39.1) * 0.58 + Math.sin(G.time * 63.7) * 0.42) * sh;
+  const breathingZoom = G.screen === 'playing' && !Settings.reduceMotion ? Math.sin(G.time * 1.15) * 0.0018 : 0;
+  view.zoomCur = view.zoom * (1 + (G.camera.punch || 0) + breathingZoom);
   const zoom = view.zoomCur;
 
   ctx.fillStyle = '#05070b'; ctx.fillRect(0, 0, w, h);
@@ -5174,12 +5350,28 @@ function render() {
 
   drawAtmosphere(1);
 
-  // cinematic vignette + subtle colour grade
+  // Cold air blooms and a breathing peripheral vignette sell a more cinematic lens.
+  if (!Settings.reduceMotion) {
+    ctx.save(); ctx.globalCompositeOperation = 'screen';
+    const drift = G.time * 8;
+    for (let i = 0; i < 3; i++) {
+      const fx = ((w * (0.16 + i * 0.34) + Math.sin(drift * 0.012 + i) * 58) % (w + 120)) - 60;
+      const fy = h * (0.18 + i * 0.29) + Math.cos(drift * 0.009 + i * 2) * 22;
+      const haze = ctx.createRadialGradient(fx, fy, 0, fx, fy, Math.min(w,h) * 0.32);
+      haze.addColorStop(0, 'rgba(126,151,180,0.045)'); haze.addColorStop(1, 'rgba(75,96,122,0)');
+      ctx.fillStyle = haze; ctx.fillRect(fx - 180, fy - 100, 360, 200);
+    }
+    ctx.restore();
+  }
+
+  // cinematic vignette + threat-reactive colour grade
   ctx.save();
-  const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.max(w, h) * 0.74);
+  const threat = clamp((G.ui && G.ui.danger) || 0, 0, 1);
+  const breathV = Settings.reduceMotion ? 0 : Math.sin(G.time * (1.1 + threat * 3.4)) * 0.035;
+  const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * (0.34 - threat * 0.04), w / 2, h / 2, Math.max(w, h) * 0.74);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(0.62, 'rgba(0,0,0,0.14)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.6)');
+  vg.addColorStop(0.62, `rgba(0,0,0,${0.14 + breathV})`);
+  vg.addColorStop(1, `rgba(${threat > 0.4 ? '38,0,8' : '0,0,0'},${0.6 + threat * 0.12 + breathV})`);
   ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
 
   // howl frenzy edge glow
