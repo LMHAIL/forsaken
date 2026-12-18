@@ -759,6 +759,9 @@ body.playing .horror-caption.show { animation:captionFlicker 1.35s steps(1,end) 
 .fx-grain { opacity: .075; }
 body.playing canvas#game { filter: saturate(.9) contrast(1.045); }
 button, input { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 900px) {
+  body.playing canvas#game { filter: none !important; }
+}
 @media (max-width: 620px) {
   .touch-joystick { width: 138px; height: 138px; } .joystick-ring { width:116px;height:116px; }
   .touch-actions { width: 146px; gap: 6px; }
@@ -1491,14 +1494,16 @@ function lineWalkable(x1, y1, x2, y2, r = 12) {
 /* Raycast used by the dynamic light polygons. Returns distance to first opaque tile. */
 function castRay(x, y, ang, maxDist) {
   const dx = Math.cos(ang), dy = Math.sin(ang);
-  const step = 7;
+  const q = view.renderQuality || 1;
+  const step = view.lowPower ? (q < 0.64 ? 13 : 10) : (q < 0.78 ? 10 : 8);
   let d = 0;
   while (d < maxDist) {
     const nd = d + step;
     if (nd >= maxDist) return maxDist;
     if (opaqueAtWorld(x + dx * nd, y + dy * nd)) {
       let lo = d, hi = nd;
-      for (let i = 0; i < 3; i++) {
+      const refine = view.lowPower ? 2 : 3;
+      for (let i = 0; i < refine; i++) {
         const m = (lo + hi) * 0.5;
         if (opaqueAtWorld(x + dx * m, y + dy * m)) hi = m; else lo = m;
       }
@@ -2551,6 +2556,8 @@ function addFloater(x, y, text, color = '#fff', size = 14) {
   if (G.floaters.length > 36) G.floaters.shift();
 }
 function spawnParticles(x, y, count, color, opt = {}) {
+  const particleCap = view.lowPower ? 220 : 420;
+  count = Math.min(count, view.lowPower ? 28 : 48, Math.max(0, particleCap - G.particles.length));
   for (let i = 0; i < count; i++) {
     const base = opt.angle !== undefined ? opt.angle : 0;
     const spread = opt.spread !== undefined ? opt.spread : TAU;
@@ -2565,7 +2572,7 @@ function spawnParticles(x, y, count, color, opt = {}) {
       glow: !!opt.glow, type: opt.type || 'dot'
     });
   }
-  if (G.particles.length > 560) G.particles.splice(0, G.particles.length - 560);
+  if (G.particles.length > particleCap) G.particles.splice(0, G.particles.length - particleCap);
 }
 function addRing(x, y, color, r0, r1, dur = 0.6, width = 3) {
   G.effects.push({ type: 'ring', x, y, color, r0, r1, life: dur, maxLife: dur, width });
@@ -4202,7 +4209,9 @@ let fpsEMA = 60, lastFrameT = 0;
 
 function resize() {
   view.w = window.innerWidth; view.h = window.innerHeight;
-  view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  view.lowPower = view.w <= 900 || (navigator.maxTouchPoints || 0) > 0;
+  view.dpr = Math.min(window.devicePixelRatio || 1, view.lowPower ? 1.25 : 1.5);
+  view.renderQuality = view.lowPower ? 0.76 : 1;
   view.zoom = clamp(Math.min(view.w / 1360, view.h / 790), 0.62, 2.4);
   view.zoomCur = view.zoom;
   canvas.width = Math.max(1, Math.round(view.w * view.dpr));
@@ -4369,7 +4378,8 @@ function drawMotes() {
   const vw = view.w / z + 80, vh = view.h / z + 80;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 44; i++) {
+  const moteCount = view.lowPower ? 22 : 44;
+  for (let i = 0; i < moteCount; i++) {
     const s1 = i * 3.771 + 1.7, s2 = i * 7.193 + 0.9;
     let x = camRX - vw / 2 + ((s1 * 137.51) % vw);
     let y = camRY - vh / 2 + ((s2 * 91.37) % vh);
@@ -4389,7 +4399,8 @@ function drawCinematicEnvironment() {
   ctx.save();
   // Low ground fog drifts through corridors in separate depth bands.
   ctx.globalCompositeOperation = 'screen';
-  for (let i = 0; i < 7; i++) {
+  const fogCount = view.lowPower ? 3 : 7;
+  for (let i = 0; i < fogCount; i++) {
     const span = WORLD_W + 380;
     const x0 = ((i * 337 + t * (7 + (i % 3) * 3)) % span) - 190;
     const y0 = 260 + ((i * 181) % (WORLD_H - 520)) + Math.sin(t * 0.22 + i * 1.7) * 24;
@@ -5205,9 +5216,9 @@ function drawLighting() {
   const isK = G.playerIsKiller;
   const blackout = G.haunt ? clamp(G.haunt.blackout / 1.35, 0, 1) : 0;
   const lightFactor = 1 - blackout * 0.72;
-  const ambientR = (downed ? 96 : (isK ? 350 : 148)) * lightFactor;
-  const coneR = (downed ? 118 : (isK ? 730 : 352)) * (1 - blackout * 0.68);
-  const half = isK ? 0.78 : 0.385;
+  const ambientR = (downed ? 76 : (isK ? 350 : 112)) * lightFactor;
+  const coneR = (downed ? 92 : (isK ? 730 : 292)) * (1 - blackout * 0.68);
+  const half = isK ? 0.78 : 0.345;
   const aim = p.aimAngle;
   const toSX = wx => (wx - camRX) * z + w / 2;
   const toSY = wy => (wy - camRY) * z + h / 2;
@@ -5215,7 +5226,8 @@ function drawLighting() {
   lctx.globalCompositeOperation = 'destination-out';
 
   // ambient bubble
-  const N = 120;
+  const quality = clamp(view.renderQuality || 1, 0.5, 1);
+  const N = Math.max(38, Math.round((view.lowPower ? 58 : 88) * quality));
   const ambPts = [];
   lctx.beginPath();
   for (let i = 0; i < N; i++) {
@@ -5235,7 +5247,7 @@ function drawLighting() {
   lctx.fill();
 
   // flashlight cone
-  const M = 76, ext = 0.17;
+  const M = Math.max(26, Math.round((view.lowPower ? 38 : 56) * quality)), ext = 0.17;
   const a0 = aim - half - ext, a1 = aim + half + ext;
   const conePts = [];
   lctx.beginPath();
@@ -5638,7 +5650,7 @@ function render() {
   ctx.restore();
 
   // film grain
-  if (grainPattern && !Settings.reduceMotion) {
+  if (grainPattern && !Settings.reduceMotion && !view.lowPower) {
     ctx.save();
     ctx.globalAlpha = 0.55;
     ctx.translate(-((Math.random() * 160) | 0), -((Math.random() * 160) | 0));
@@ -7070,6 +7082,18 @@ function frame(now) {
   const dt = clamp(isFinite(raw) && raw > 0 ? raw : 0.016, 0.001, 0.05);
   pollGamepadInput();
   if (raw > 0.002 && raw < 0.5) fpsEMA = fpsEMA * 0.92 + (1 / raw) * 0.08;
+  if (!view._qualitySampleAt) view._qualitySampleAt = now;
+  if (now - view._qualitySampleAt > 1200) {
+    let q = view.renderQuality || (view.lowPower ? 0.76 : 1);
+    const floor = view.lowPower ? 0.52 : 0.62;
+    const ceiling = view.lowPower ? 0.82 : 1;
+    if (fpsEMA < 38) q -= 0.12;
+    else if (fpsEMA < 47) q -= 0.07;
+    else if (fpsEMA < 54) q -= 0.025;
+    else if (fpsEMA > 58) q += 0.025;
+    view.renderQuality = clamp(q, floor, ceiling);
+    view._qualitySampleAt = now;
+  }
   G.ui.fps = Math.round(fpsEMA);
   if (G.screen === 'menu') {
     G.menuTime += dt;
@@ -8037,7 +8061,9 @@ mpShowLobby();
     const beamAngle = G.player ? G.player.aimAngle : 0;
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    for (const p of DREAD.puddles) {
+    const puddleStride = view.lowPower ? 2 : 1;
+    for (let pi = 0; pi < DREAD.puddles.length; pi += puddleStride) {
+      const p = DREAD.puddles[pi];
       const pulse = Settings.reduceMotion ? 0.58 : 0.5 + 0.5 * Math.sin(t * 1.1 + p.phase);
       const radius = p.rx * (0.55 + pulse * 0.28);
       ctx.fillStyle = `rgba(120,160,177,${(0.025 + pulse * 0.022) * (isBright ? 1 : 0.5)})`;
@@ -8050,10 +8076,10 @@ mpShowLobby();
     }
     // Small moth-like flecks circle only a few failing ceiling lamps.
     if (MAP.lamps) {
-      for (let i = 0; i < MAP.lamps.length; i++) {
+      const lampStride = view.lowPower ? 4 : 2;
+      for (let i = 0; i < MAP.lamps.length; i += lampStride) {
         const l = MAP.lamps[i];
-        if (i % 2) continue;
-        for (let j = 0; j < 2; j++) {
+        for (let j = 0; j < (view.lowPower ? 1 : 2); j++) {
           const ph = (Settings.reduceMotion ? 0 : t * (0.8 + j * 0.18)) + i * 2.17 + j * 3.1;
           const mx = l.x + Math.cos(ph) * (8 + j * 4);
           const my = l.y + Math.sin(ph * 1.3) * (4 + j * 3);
@@ -8462,7 +8488,6 @@ mpShowLobby();
     }
   };
 
-  // The Hollow's howl becomes a full-body convulsion with expanding pressure rings.
   const baseDrawKiller = drawKiller;
   drawKiller = function (k) {
     baseDrawKiller(k);
@@ -8747,7 +8772,8 @@ mpShowLobby();
     if (Settings.reduceMotion) return;
     const t = G.time || 0;
     ctx.save(); ctx.globalCompositeOperation = 'screen';
-    for (let i = 0; i < 5; i++) {
+    const fogLayers = view.lowPower ? 2 : 5;
+    for (let i = 0; i < fogLayers; i++) {
       const span = WORLD_W + 300;
       const x = ((i * 421 + t * (5.5 + i * .7)) % span) - 150;
       const y = 180 + ((i * 257) % Math.max(1, WORLD_H - 360)) + Math.sin(t * .19 + i * 2) * 18;
@@ -8760,7 +8786,7 @@ mpShowLobby();
     }
     // Narrow, translucent shafts under a few lamps; clipped as soft triangular beams.
     if (MAP.lamps) {
-      for (let i = 0; i < MAP.lamps.length; i += 3) {
+      for (let i = 0; i < MAP.lamps.length; i += (view.lowPower ? 6 : 3)) {
         const l = MAP.lamps[i];
         const pulse = .65 + .35 * Math.sin(t * 3.3 + (l.seed || i));
         ctx.globalAlpha = .10 * pulse;
@@ -8830,5 +8856,646 @@ mpShowLobby();
 })();
 
 </script>
+
+<script>
+/* NIGHTFALL // MAX NIGHTMARE VISUAL PASS
+   Original wolf-like horror design, richer baked materials, and stronger scare framing.
+   This is a visual-only layer: gameplay, networking, and mobile controls are not changed. */
+(() => {
+  'use strict';
+
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  const seeded = (start) => {
+    let s = start >>> 0;
+    return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  };
+
+  function paintWallHand(surface, x, y, scale, alpha, rotation) {
+    surface.save();
+    surface.translate(x, y); surface.rotate(rotation); surface.scale(scale, scale);
+    surface.globalAlpha = alpha;
+    surface.fillStyle = 'rgba(67,2,17,0.72)';
+    surface.beginPath(); surface.ellipse(0, 3, 5.8, 7.4, -0.12, 0, Math.PI * 2); surface.fill();
+    for (let i = 0; i < 4; i++) {
+      const fx = -4.8 + i * 3.2;
+      surface.fillRect(fx - 1.05, -7 - (i === 1 || i === 2 ? 2.5 : 0), 2.1, 11);
+    }
+    surface.beginPath(); surface.ellipse(-8, 1, 2.2, 5.2, -0.58, 0, Math.PI * 2); surface.fill();
+    surface.strokeStyle = 'rgba(128,8,26,0.42)'; surface.lineWidth = 1.15;
+    surface.beginPath(); surface.moveTo(-2, 10); surface.quadraticCurveTo(-5, 15, -4, 19); surface.moveTo(2, 10); surface.quadraticCurveTo(4, 14, 3, 18); surface.stroke();
+    surface.restore();
+  }
+
+  function bakeNightmareTextures() {
+    if (!staticMapCv || !MAP || !MAP.grid || !TILE) return;
+    const surface = staticMapCv.getContext('2d');
+    if (!surface) return;
+    const rnd = seeded(0xB16B00B5);
+    for (let cy = 1; cy < ROWS - 1; cy++) {
+      for (let cx = 1; cx < COLS - 1; cx++) {
+        const kind = MAP.grid[cy][cx];
+        const ox = cx * TILE, oy = cy * TILE;
+        if (kind === 0) {
+          // Damp, uneven concrete: shallow cracks, water tide marks, and old stains.
+          if (rnd() > 0.48) {
+            const x = ox + 5 + rnd() * (TILE - 10), y = oy + 5 + rnd() * (TILE - 10);
+            surface.save(); surface.translate(x, y); surface.rotate(rnd() * Math.PI);
+            surface.strokeStyle = `rgba(0,0,0,${0.12 + rnd() * 0.16})`; surface.lineWidth = 0.55 + rnd() * 0.8;
+            surface.beginPath(); surface.moveTo(-rnd() * 7, 0); surface.lineTo(-2, 1); surface.lineTo(4, -1); surface.lineTo(9 + rnd() * 9, 1.5); surface.stroke();
+            surface.strokeStyle = 'rgba(164,181,191,0.055)'; surface.lineWidth = 0.5;
+            surface.beginPath(); surface.moveTo(-4, -1); surface.lineTo(5, -0.2); surface.stroke();
+            surface.restore();
+          }
+          if (rnd() > 0.89) {
+            const x = ox + 7 + rnd() * (TILE - 14), y = oy + 7 + rnd() * (TILE - 14);
+            const rx = 5 + rnd() * 12, ry = 2.5 + rnd() * 5;
+            surface.save(); surface.translate(x, y); surface.rotate(rnd() * Math.PI);
+            const wet = surface.createRadialGradient(0, 0, 1, 0, 0, rx * 1.55);
+            wet.addColorStop(0, 'rgba(1,5,9,0.53)'); wet.addColorStop(0.68, 'rgba(7,14,20,0.34)'); wet.addColorStop(1, 'rgba(0,0,0,0)');
+            surface.fillStyle = wet; surface.beginPath(); surface.ellipse(0, 0, rx * 1.55, ry * 1.8, 0, 0, Math.PI * 2); surface.fill();
+            surface.strokeStyle = 'rgba(165,190,201,0.13)'; surface.lineWidth = 0.7;
+            surface.beginPath(); surface.ellipse(-1, -0.5, rx * 0.68, ry * 0.52, 0, 0.1, 2.25); surface.stroke();
+            surface.restore();
+          }
+          // Old blood traces are placed in clusters, not uniformly across the level.
+          if (rnd() > 0.965) {
+            const x = ox + 8 + rnd() * (TILE - 16), y = oy + 8 + rnd() * (TILE - 16);
+            const r = 4 + rnd() * 8;
+            surface.save(); surface.translate(x, y); surface.rotate(rnd() * Math.PI);
+            const blood = surface.createRadialGradient(0, 0, 1, 0, 0, r * 2.3);
+            blood.addColorStop(0, 'rgba(28,0,7,0.72)'); blood.addColorStop(0.48, 'rgba(87,3,18,0.58)'); blood.addColorStop(1, 'rgba(58,0,12,0)');
+            surface.fillStyle = blood; surface.beginPath(); surface.ellipse(0, 0, r * 2.3, r * 1.18, 0, 0, Math.PI * 2); surface.fill();
+            for (let d = 0; d < 5; d++) {
+              const a = rnd() * Math.PI * 2, len = r * (0.8 + rnd() * 1.7);
+              surface.fillStyle = 'rgba(75,2,17,0.63)'; surface.beginPath(); surface.ellipse(Math.cos(a) * len, Math.sin(a) * len * 0.55, 1 + rnd() * 1.5, 0.7 + rnd(), a, 0, Math.PI * 2); surface.fill();
+            }
+            surface.restore();
+          }
+          // Small glass splinters catch the flashlight at oblique angles.
+          if (rnd() > 0.992) {
+            const x = ox + 8 + rnd() * (TILE - 16), y = oy + 8 + rnd() * (TILE - 16);
+            surface.save(); surface.translate(x, y); surface.rotate(rnd() * Math.PI);
+            surface.fillStyle = 'rgba(166,196,210,0.20)';
+            surface.beginPath(); surface.moveTo(-5, 2); surface.lineTo(4, -2); surface.lineTo(1, 4); surface.closePath(); surface.fill();
+            surface.strokeStyle = 'rgba(216,229,235,0.16)'; surface.lineWidth = 0.6; surface.stroke();
+            surface.restore();
+          }
+        } else if (kind === 1) {
+          // Chipped plaster, deep branching cracks, rusty damp runs on concrete walls.
+          surface.save(); surface.beginPath(); surface.rect(ox + 1, oy + 1, TILE - 2, TILE - 2); surface.clip();
+          if (rnd() > 0.42) {
+            const sx = ox + 5 + rnd() * (TILE - 10), sy = oy + 4 + rnd() * 12;
+            surface.strokeStyle = 'rgba(0,0,0,0.43)'; surface.lineWidth = 0.8 + rnd() * 0.8;
+            surface.beginPath(); surface.moveTo(sx, sy); surface.lineTo(sx + (rnd() - .5) * 10, sy + 8); surface.lineTo(sx - 4 + rnd() * 8, sy + 15); surface.lineTo(sx + 2, sy + 24); surface.stroke();
+            surface.strokeStyle = 'rgba(178,190,194,0.075)'; surface.lineWidth = 0.55;
+            surface.beginPath(); surface.moveTo(sx - 1, sy); surface.lineTo(sx - 2, sy + 7); surface.stroke();
+          }
+          if (rnd() > 0.62) {
+            const rx = ox + 4 + rnd() * (TILE - 10), top = oy + 4 + rnd() * 8, drip = 8 + rnd() * 25;
+            surface.fillStyle = 'rgba(65,24,20,0.16)';
+            surface.beginPath(); surface.moveTo(rx, top); surface.quadraticCurveTo(rx + 2, top + drip * .4, rx - 1 + rnd() * 2, top + drip); surface.lineTo(rx + 3, top + drip); surface.lineTo(rx + 2, top); surface.closePath(); surface.fill();
+          }
+          for (let sc = 0; sc < 2; sc++) {
+            if (rnd() < 0.62) continue;
+            const x = ox + rnd() * TILE, y = oy + rnd() * TILE;
+            surface.strokeStyle = 'rgba(0,0,0,0.28)'; surface.lineWidth = 0.65;
+            surface.beginPath(); surface.moveTo(x, y); surface.lineTo(x + (rnd() - .5) * 12, y + 3 + rnd() * 10); surface.stroke();
+          }
+          if (rnd() > 0.986) paintWallHand(surface, ox + 13 + rnd() * (TILE - 26), oy + 17 + rnd() * (TILE - 34), .72 + rnd() * .45, .20 + rnd() * .14, (rnd() - .5) * .6);
+          surface.restore();
+        } else if (kind === 2 && rnd() > 0.45) {
+          // More believable timber wear on crates and broken panels.
+          surface.save(); surface.strokeStyle = 'rgba(0,0,0,0.26)'; surface.lineWidth = 0.9;
+          for (let n = 0; n < 4; n++) {
+            const yy = oy + 7 + n * 9 + rnd() * 3;
+            surface.beginPath(); surface.moveTo(ox + 5, yy); surface.quadraticCurveTo(ox + 22, yy - 2, ox + TILE - 5, yy + 1.5); surface.stroke();
+          }
+          surface.fillStyle = 'rgba(190,165,125,0.16)';
+          surface.beginPath(); surface.arc(ox + 8, oy + 9, 1.2, 0, Math.PI * 2); surface.arc(ox + TILE - 8, oy + TILE - 9, 1.2, 0, Math.PI * 2); surface.fill();
+          surface.restore();
+        }
+      }
+    }
+  }
+
+  if (typeof buildStaticArt === 'function') {
+    const oldBuildStaticArt = buildStaticArt;
+    buildStaticArt = function () { oldBuildStaticArt(); bakeNightmareTextures(); };
+  }
+  bakeNightmareTextures();
+
+  // Draw an original, twisted wolf-like face. The silhouette and grin take cues from
+  // the uploaded reference while remaining a newly drawn game character.
+  function drawWolfFace(target, cx, cy, fw, fh, phase = 0, alpha = 1, detail = 1) {
+    target.save(); target.globalAlpha *= alpha; target.translate(cx, cy);
+    target.rotate(Math.sin(phase * .63) * .035);
+    const w = fw, h = fh, hw = w * .5, hh = h * .5;
+    // Deep shadow / fur halo.
+    const halo = target.createRadialGradient(0, 0, 2, 0, 0, Math.max(w, h) * .72);
+    halo.addColorStop(0, 'rgba(0,0,0,0.82)'); halo.addColorStop(.64, 'rgba(5,4,8,0.48)'); halo.addColorStop(1, 'rgba(0,0,0,0)');
+    target.fillStyle = halo; target.beginPath(); target.ellipse(0, 3, hw * 1.12, hh * 1.12, 0, 0, Math.PI * 2); target.fill();
+
+    // Ragged ears and skull silhouette.
+    const fur = target.createLinearGradient(-hw, -hh, hw * .5, hh);
+    fur.addColorStop(0, '#030407'); fur.addColorStop(.46, '#11131a'); fur.addColorStop(.78, '#08090e'); fur.addColorStop(1, '#010204');
+    target.fillStyle = fur; target.strokeStyle = 'rgba(88,87,98,0.25)'; target.lineWidth = Math.max(1, w * .008);
+    target.beginPath();
+    target.moveTo(-hw * .58, -hh * .38);
+    target.lineTo(-hw * .72, -hh * .99); target.lineTo(-hw * .18, -hh * .68);
+    target.quadraticCurveTo(0, -hh * 1.02, hw * .19, -hh * .67);
+    target.lineTo(hw * .73, -hh * .96); target.lineTo(hw * .59, -hh * .31);
+    target.quadraticCurveTo(hw * .81, hh * .22, hw * .40, hh * .78);
+    target.quadraticCurveTo(0, hh * 1.06, -hw * .43, hh * .74);
+    target.quadraticCurveTo(-hw * .83, hh * .18, -hw * .58, -hh * .38);
+    target.closePath(); target.fill(); target.stroke();
+
+    // Cheek fur spikes.
+    target.strokeStyle = 'rgba(38,39,47,0.9)'; target.lineWidth = Math.max(1, w * .018); target.lineCap = 'round';
+    for (let side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const yy = -hh * .05 + i * hh * .19;
+        target.beginPath(); target.moveTo(side * hw * .53, yy); target.lineTo(side * (hw * (.70 + (i % 2) * .08)), yy + hh * .10); target.stroke();
+      }
+    }
+
+    // Eye sockets with cold, wet eyeballs and tiny pupils.
+    for (const side of [-1, 1]) {
+      const ex = side * hw * .245, ey = -hh * .19 + Math.sin(phase * 1.7 + side) * hh * .006;
+      target.fillStyle = 'rgba(0,0,0,0.98)'; target.beginPath(); target.ellipse(ex, ey, hw * .19, hh * .145, side * -.12, 0, Math.PI * 2); target.fill();
+      const eye = target.createRadialGradient(ex - side * hw * .025, ey - hh * .018, 1, ex, ey, hw * .17);
+      eye.addColorStop(0, '#ffffff'); eye.addColorStop(.42, '#e7e3df'); eye.addColorStop(.72, '#96959a'); eye.addColorStop(1, '#13141a');
+      target.fillStyle = eye; target.beginPath(); target.ellipse(ex, ey, hw * .132, hh * .096, side * -.12, 0, Math.PI * 2); target.fill();
+      target.fillStyle = '#05060a'; target.beginPath(); target.ellipse(ex + side * hw * .012, ey, hw * .039, hh * .073, 0, 0, Math.PI * 2); target.fill();
+      target.fillStyle = 'rgba(255,255,255,0.95)'; target.beginPath(); target.arc(ex - hw * .033, ey - hh * .032, Math.max(1.2, w * .018), 0, Math.PI * 2); target.fill();
+      target.save(); target.globalCompositeOperation = 'lighter';
+      const eyeGlow = target.createRadialGradient(ex, ey, 0, ex, ey, hw * .30);
+      eyeGlow.addColorStop(0, 'rgba(255,232,221,0.23)'); eyeGlow.addColorStop(1, 'rgba(255,42,59,0)');
+      target.fillStyle = eyeGlow; target.beginPath(); target.arc(ex, ey, hw * .30, 0, Math.PI * 2); target.fill(); target.restore();
+      target.strokeStyle = 'rgba(0,0,0,0.9)'; target.lineWidth = Math.max(1.2, w * .022);
+      target.beginPath(); target.moveTo(ex - hw * .16, ey - hh * .085); target.quadraticCurveTo(ex, ey - hh * .22, ex + hw * .16, ey - hh * .065); target.stroke();
+    }
+
+    // Long canine muzzle and dark nose.
+    const muzzle = target.createLinearGradient(0, -hh * .10, 0, hh * .48);
+    muzzle.addColorStop(0, '#292a30'); muzzle.addColorStop(.48, '#111217'); muzzle.addColorStop(1, '#030407');
+    target.fillStyle = muzzle; target.beginPath();
+    target.moveTo(-hw * .27, -hh * .02); target.quadraticCurveTo(-hw * .33, hh * .22, -hw * .15, hh * .39);
+    target.quadraticCurveTo(0, hh * .48, hw * .16, hh * .38); target.quadraticCurveTo(hw * .34, hh * .20, hw * .27, -hh * .02);
+    target.quadraticCurveTo(0, hh * .11, -hw * .27, -hh * .02); target.fill();
+    target.fillStyle = '#010204'; target.beginPath(); target.moveTo(-hw * .105, hh * .08); target.quadraticCurveTo(0, hh * .005, hw * .105, hh * .08); target.quadraticCurveTo(hw * .11, hh * .16, 0, hh * .18); target.quadraticCurveTo(-hw * .11, hh * .16, -hw * .105, hh * .08); target.fill();
+    target.fillStyle = 'rgba(190,190,194,0.2)'; target.beginPath(); target.ellipse(-hw * .035, hh * .075, hw * .035, hh * .013, -.2, 0, Math.PI * 2); target.fill();
+
+    // Unnaturally broad black grin with crooked, uneven teeth.
+    const mouthY = hh * .43;
+    target.fillStyle = '#000'; target.strokeStyle = 'rgba(82,11,23,0.82)'; target.lineWidth = Math.max(1, w * .012);
+    target.beginPath(); target.moveTo(-hw * .46, mouthY - hh * .10);
+    target.quadraticCurveTo(-hw * .05, mouthY - hh * .30, hw * .45, mouthY - hh * .11);
+    target.quadraticCurveTo(hw * .36, mouthY + hh * .28, 0, mouthY + hh * .31);
+    target.quadraticCurveTo(-hw * .38, mouthY + hh * .24, -hw * .46, mouthY - hh * .10);
+    target.closePath(); target.fill(); target.stroke();
+    const teeth = 13;
+    for (let i = 0; i < teeth; i++) {
+      const xx = -hw * .39 + i * (hw * .78 / (teeth - 1));
+      const jitter = Math.sin(i * 12.31 + phase) * hh * .018;
+      const tw = hw * (.035 + (i % 3) * .004), th = hh * (.075 + (i % 4) * .014);
+      target.fillStyle = i % 4 === 0 ? '#bcb7ae' : '#e2ded3';
+      target.beginPath(); target.moveTo(xx - tw, mouthY - hh * .115 + jitter); target.lineTo(xx + tw, mouthY - hh * .11 + jitter); target.lineTo(xx + tw * .12, mouthY - hh * .11 + th + jitter); target.closePath(); target.fill();
+      if (i % 2 === 0) {
+        target.fillStyle = '#c8c1b6'; target.beginPath(); target.moveTo(xx - tw * .7, mouthY + hh * .22); target.lineTo(xx + tw * .65, mouthY + hh * .20); target.lineTo(xx, mouthY + hh * .20 - th * .75); target.closePath(); target.fill();
+      }
+    }
+    // Thin dark saliva / rain-like streaks, entirely stylized.
+    target.strokeStyle = 'rgba(4,3,7,0.9)'; target.lineWidth = Math.max(1, w * .012); target.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const x = -hw * .29 + i * hw * .19;
+      target.beginPath(); target.moveTo(x, mouthY + hh * .20); target.quadraticCurveTo(x + 2, mouthY + hh * .30, x - 1, mouthY + hh * (.34 + (i % 2) * .07)); target.stroke();
+    }
+
+    // Small scars and matted-fur grooves give the face texture at close range.
+    target.strokeStyle = 'rgba(135,135,143,0.19)'; target.lineWidth = Math.max(.55, w * .006);
+    for (let i = 0; i < 17 * detail; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = side * (hw * (.42 + (i % 4) * .045));
+      const y = -hh * .26 + ((i * 17) % 43) / 43 * hh * .65;
+      target.beginPath(); target.moveTo(x, y); target.lineTo(x + side * (3 + (i % 3) * 2), y + 2 + (i % 5)); target.stroke();
+    }
+    target.restore();
+  }
+
+  // A close, looming version of the wolf appears during the game's existing scare jolts.
+  const baseHorrorOverlay = drawHorrorOverlay;
+  drawHorrorOverlay = function () {
+    baseHorrorOverlay();
+    if (G.screen !== 'playing' || !G.haunt || G.paused) return;
+    const j = clampN((G.haunt.jolt || 0) / .72, 0, 1);
+    const threat = clampN((G.ui && G.ui.danger) || 0, 0, 1);
+    if (j > .025) {
+      const w = view.w, h = view.h;
+      const power = Math.pow(j, .72);
+      ctx.save();
+      ctx.globalAlpha = .94 * power;
+      const bg = ctx.createRadialGradient(w * .5, h * .49, 4, w * .5, h * .49, Math.max(w, h) * .8);
+      bg.addColorStop(0, 'rgba(0,0,0,0.92)'); bg.addColorStop(.58, 'rgba(4,2,6,0.74)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+      const fw = Math.min(w * .93, Math.min(w, h) * 1.26, 760);
+      const fh = Math.min(h * .82, Math.min(w, h) * 1.12, 760);
+      drawWolfFace(ctx, w * .5, h * (.49 + (1 - power) * .035), fw, fh, G.time * 4.5, power, 1.15);
+      // Brief analog tearing at the peak of the scare.
+      if (!Settings.reduceMotion && power > .48) {
+        ctx.globalAlpha = power * .17;
+        for (let i = 0; i < 7; i++) {
+          const yy = ((i * 71 + G.time * 160) % h) | 0;
+          ctx.fillStyle = i % 2 ? '#d9dce2' : '#8c1029';
+          ctx.fillRect(0, yy, w, 1 + (i % 3));
+        }
+      }
+      ctx.restore();
+    }
+
+    // Danger darkens the edges more aggressively, with a restrained red pulse.
+    if (threat > .3) {
+      const w = view.w, h = view.h;
+      const pulse = .72 + .28 * Math.sin(G.time * 8.2);
+      ctx.save(); ctx.globalCompositeOperation = 'multiply';
+      const vg = ctx.createRadialGradient(w * .5, h * .51, Math.min(w, h) * .22, w * .5, h * .51, Math.max(w, h) * .78);
+      vg.addColorStop(0, 'rgba(255,255,255,1)');
+      vg.addColorStop(.72, `rgba(130,95,99,${.92 - threat * .06})`);
+      vg.addColorStop(1, `rgba(32,0,8,${.56 + threat * .30 * pulse})`);
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h); ctx.restore();
+    }
+  };
+
+  // Add an animalistic, too-wide grin to the fleeting corridor apparition.
+  const baseApparition = drawHauntingApparition;
+  drawHauntingApparition = function () {
+    baseApparition();
+    const a = G.haunt && G.haunt.apparition;
+    if (!a || a.life <= 0 || G.screen !== 'playing') return;
+    const fadeIn = Math.min(1, Math.max(0, (a.maxLife - a.life) / .28));
+    const fadeOut = Math.min(1, Math.max(0, a.life / .8));
+    const alpha = Math.min(fadeIn, fadeOut) * (a.exposed ? .78 : 1);
+    if (alpha <= .02) return;
+    ctx.save(); ctx.globalAlpha = alpha * .96; ctx.translate(a.x, a.y + Math.sin(G.time * 2.8 + a.seed) * 1.4); ctx.rotate(a.angle + Math.sin(G.time * .6) * .04);
+    // Narrow shoulders and arms that seem too long for the body.
+    ctx.fillStyle = '#030408'; ctx.strokeStyle = 'rgba(80,65,75,0.18)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-11, 4); ctx.quadraticCurveTo(-19, 18, -17, 37); ctx.lineTo(-7, 44); ctx.lineTo(7, 43); ctx.quadraticCurveTo(17, 19, 11, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#020307'; ctx.lineCap = 'round'; ctx.lineWidth = 5.4;
+    for (const side of [-1, 1]) {
+      const swing = Settings.reduceMotion ? 0 : Math.sin(G.time * 2.4 + side * 2 + a.seed) * 3;
+      ctx.beginPath(); ctx.moveTo(side * 7, 8); ctx.bezierCurveTo(side * 19, 17, side * (22 + swing), 34, side * (26 + swing), 52); ctx.stroke();
+      ctx.lineWidth = 1.8;
+      for (let f = -1; f <= 1; f++) { ctx.beginPath(); ctx.moveTo(side * (26 + swing), 51); ctx.lineTo(side * (29 + swing + f * 2), 62 + Math.abs(f) * 2); ctx.stroke(); }
+      ctx.lineWidth = 5.4;
+    }
+    drawWolfFace(ctx, 5, -13, 49, 48, G.time + a.seed, .96, .8);
+    ctx.restore();
+  };
+
+  // The normal killer silhouette also receives a smaller wolf skull / grin upgrade.
+  const baseKiller = drawKiller;
+  drawKiller = function (k) {
+    baseKiller(k);
+    if (!k || G.screen !== 'playing') return;
+    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.faceAngle || 0);
+    const snarl = k.attackTimer > 0 ? 1.08 : 1;
+    drawWolfFace(ctx, 12, -1, 26 * snarl, 25 * snarl, G.time + (k.seed || 0), .88, .45);
+    ctx.restore();
+  };
+
+  // Extra wet glints and irregular tails on existing blood decals; no new gameplay state.
+  const baseDecals = drawDecals;
+  drawDecals = function () {
+    baseDecals();
+    if (!G.decals || G.screen !== 'playing') return;
+    ctx.save();
+    for (let i = Math.max(0, G.decals.length - 56); i < G.decals.length; i++) {
+      const d = G.decals[i]; if (!d || !d.blood) continue;
+      const seed = Number.isFinite(d.splatSeed) ? d.splatSeed : (d.seed || i + 1) * 91.7;
+      const r = Math.max(2, Math.min(28, d.r || 5));
+      ctx.globalAlpha = .24;
+      ctx.strokeStyle = 'rgba(20,0,6,0.9)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(.8, r * .09);
+      for (let n = 0; n < 3; n++) {
+        const a = seed * .013 + n * 2.09;
+        ctx.beginPath(); ctx.moveTo(d.x + Math.cos(a) * r * .4, d.y + Math.sin(a) * r * .24);
+        ctx.quadraticCurveTo(d.x + Math.cos(a) * r * 1.2, d.y + Math.sin(a) * r * .8, d.x + Math.cos(a) * r * (1.55 + n * .1), d.y + Math.sin(a) * r * (1.05 + n * .06)); ctx.stroke();
+      }
+      ctx.globalAlpha = .12;
+      ctx.strokeStyle = 'rgba(218,83,103,0.8)'; ctx.lineWidth = Math.max(.55, r * .035);
+      ctx.beginPath(); ctx.ellipse(d.x - r * .12, d.y - r * .12, r * .61, r * .19, seed * .01, .2, 2.2); ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  // A deeper, dirtier atmospheric layer with drifting low mist and occasional cold flicker.
+  const baseEnvironment = drawCinematicEnvironment;
+  drawCinematicEnvironment = function () {
+    baseEnvironment();
+    if (Settings.reduceMotion) return;
+    const t = G.time || 0;
+    ctx.save(); ctx.globalCompositeOperation = 'screen';
+    const hazeLayers = view.lowPower ? 2 : 6;
+    for (let i = 0; i < hazeLayers; i++) {
+      const span = WORLD_W + 420;
+      const x = ((i * 293 + t * (3.8 + i * .55)) % span) - 210;
+      const y = 210 + ((i * 223) % Math.max(1, WORLD_H - 420)) + Math.sin(t * .17 + i * 2.1) * 19;
+      const rx = 125 + (i % 3) * 34;
+      const haze = ctx.createRadialGradient(x, y, 0, x, y, rx);
+      haze.addColorStop(0, 'rgba(139,153,170,0.040)'); haze.addColorStop(.56, 'rgba(79,94,111,0.027)'); haze.addColorStop(1, 'rgba(40,49,62,0)');
+      ctx.fillStyle = haze; ctx.beginPath(); ctx.ellipse(x, y, rx, 18 + (i % 2) * 10, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // Tiny motes, like dust and damp particles crossing a flashlight beam.
+    ctx.globalAlpha = .44;
+    const driftingMotes = view.lowPower ? 7 : 18;
+    for (let i = 0; i < driftingMotes; i++) {
+      const x = ((i * 197 + t * (9 + i % 4)) % WORLD_W);
+      const y = ((i * 137 + t * (4 + i % 3)) % WORLD_H);
+      ctx.fillStyle = i % 5 === 0 ? 'rgba(160,26,45,0.36)' : 'rgba(177,194,206,0.32)';
+      ctx.beginPath(); ctx.arc(x, y, .7 + (i % 3) * .35, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Keep mobile crosshair and joystick untouched; only add visual texture to the canvas scene.
+  try { document.documentElement.classList.add('nightfall-max-nightmare'); } catch (_) {}
+})();
+
+</script>
+<script>
+/* ===== DREAD UNLEASHED: survivor lens, unstable light, panic events, executions ===== */
+(() => {
+  'use strict';
+
+  // Reuse the game's hand-built monster-face scare layer, but keep random scares
+  // separate from the actual downed-player jumpscare and its gameplay trigger.
+  let randomScareLayer = null;
+  let randomScareToken = 0;
+  const originalScareLayer = document.getElementById('downScare');
+  if (originalScareLayer) {
+    randomScareLayer = originalScareLayer.cloneNode(true);
+    randomScareLayer.id = 'randomNightmareScare';
+    randomScareLayer.classList.remove('active');
+    randomScareLayer.setAttribute('aria-hidden', 'true');
+    const label = randomScareLayer.querySelector('.down-scare-label');
+    const sub = randomScareLayer.querySelector('.down-scare-sub');
+    if (label) label.textContent = 'IT WAS RIGHT THERE';
+    if (sub) sub.textContent = 'YOU WERE NEVER ALONE';
+    document.body.appendChild(randomScareLayer);
+  }
+
+  const randomScareLines = [
+    ['IT WAS RIGHT THERE', 'YOU WERE NEVER ALONE'],
+    ['DON’T TURN AROUND', 'IT IS ALREADY TOO CLOSE'],
+    ['IT KNOWS YOUR NAME', 'KEEP THE LIGHT MOVING'],
+    ['YOU SAW IT. IT SAW YOU.', 'DON’T BLINK'],
+    ['THAT WAS NOT A SHADOW', 'RUN WHILE YOU CAN']
+  ];
+
+  function triggerRandomNightmareScare() {
+    if (!randomScareLayer || !G.player || G.playerIsKiller || G.player.state !== 'alive' || G.screen !== 'playing' || G.paused) return;
+    const lines = randomScareLines[Math.floor(Math.random() * randomScareLines.length)];
+    const label = randomScareLayer.querySelector('.down-scare-label');
+    const sub = randomScareLayer.querySelector('.down-scare-sub');
+    if (label) label.textContent = lines[0];
+    if (sub) sub.textContent = lines[1];
+    const token = ++randomScareToken;
+    randomScareLayer.classList.remove('active');
+    void randomScareLayer.offsetWidth;
+    randomScareLayer.classList.add('active');
+    AudioSys.init(); AudioSys.resume();
+    if (Math.random() < 0.55) AudioSys.downScream();
+    else { AudioSys.hauntReveal(); AudioSys.distantScream(); }
+    shakeCamera(Settings.reduceMotion ? 3 : 7.5);
+    if (G.haunt) G.haunt.static = Math.max(G.haunt.static || 0, 1.15);
+    window.setTimeout(() => {
+      if (token === randomScareToken && randomScareLayer) randomScareLayer.classList.remove('active');
+    }, 1540);
+  }
+
+  const baseStartGame = startGame;
+  startGame = function (opts = {}) {
+    const result = baseStartGame(opts);
+    if (G.haunt) {
+      G.haunt.nextLightFlicker = G.time + rand(5, 10);
+      G.haunt.lightFlicker = 0;
+      G.haunt.lightFlickerPower = 0;
+      G.haunt.nextScreenScareAt = G.time + rand(22, 34);
+    }
+    if (randomScareLayer) randomScareLayer.classList.remove('active');
+    return result;
+  };
+
+  function getExecutionVictim() {
+    const k = G.killer;
+    if (!k || !(k.execTimer > 0)) return null;
+    if (k.execTarget && k.execTarget.state === 'downed') return k.execTarget;
+    // Multiplayer snapshots carry the execution timer and downed states; choose
+    // the nearest downed survivor so clients can render the same sequence.
+    let nearest = null, best = 132;
+    for (const s of G.survivors || []) {
+      if (s.state !== 'downed') continue;
+      const d = dist(k.x, k.y, s.x, s.y);
+      if (d < best) { best = d; nearest = s; }
+    }
+    return nearest;
+  }
+
+  function executionDuration(k) {
+    return k && k.isPlayer ? (TUNE.executeTime || 1.8) : (getDiff().executeTime || TUNE.executeTime || 1.8);
+  }
+
+  // When the player is the killer, frame the execution itself instead of
+  // leaving the victim at the edge of the shot.
+  const baseCameraTarget = cameraTarget;
+  cameraTarget = function () {
+    if (G.screen === 'playing' && G.playerIsKiller && G.player && G.player.execTimer > 0) {
+      const victim = getExecutionVictim();
+      if (victim) return {
+        x: lerp(G.player.x, victim.x, 0.38),
+        y: lerp(G.player.y, victim.y, 0.38)
+      };
+    }
+    return baseCameraTarget();
+  };
+
+  const baseUpdate = update;
+  update = function (dt) {
+    baseUpdate(dt);
+    if (G.screen !== 'playing' || G.paused || !G.player || !G.haunt) return;
+    const h = G.haunt;
+
+    // The survivor flashlight has intermittent electrical failures. These
+    // briefly shrink the light radius as well as dimming the cone itself.
+    if (!G.playerIsKiller && G.player.state === 'alive') {
+      if (!Number.isFinite(h.nextLightFlicker)) h.nextLightFlicker = G.time + rand(5, 10);
+      h.lightFlicker = Math.max(0, (h.lightFlicker || 0) - dt);
+      if (G.time >= h.nextLightFlicker) {
+        h.lightFlicker = rand(0.16, 0.34);
+        h.lightFlickerPower = rand(0.58, 0.88);
+        h.lightFlickerSeed = rand(0, 20);
+        h.nextLightFlicker = G.time + rand(8, 17);
+        if (Math.random() < 0.34) AudioSys.creak();
+      }
+
+      // Unpredictable face-to-face hallucinations, spaced far enough apart to
+      // preserve tension instead of turning every few seconds into a flash.
+      if (!Number.isFinite(h.nextScreenScareAt)) h.nextScreenScareAt = G.time + rand(22, 34);
+      if (G.time >= h.nextScreenScareAt) {
+        const safeForScare = !h.apparition && (G.ui.danger || 0) < 0.94 && !document.getElementById('downScare')?.classList.contains('active');
+        if (safeForScare && Math.random() < 0.68) triggerRandomNightmareScare();
+        h.nextScreenScareAt = G.time + rand(34, 54);
+      }
+    } else {
+      h.lightFlicker = 0;
+    }
+
+    // One stylized, non-graphic impact burst partway through each execution.
+    const k = G.killer;
+    const victim = getExecutionVictim();
+    if (k && victim && k.execTimer > 0) {
+      const key = String(victim.id) + ':' + String(victim.name);
+      if (k._dreadExecKey !== key) {
+        k._dreadExecKey = key;
+        k._dreadExecImpact = false;
+        k._dreadExecFinal = false;
+      }
+      const duration = executionDuration(k);
+      const progress = clamp(k.execTimer / duration, 0, 1);
+      if (progress >= 0.34 && !k._dreadExecImpact) {
+        k._dreadExecImpact = true;
+        spawnParticles(victim.x, victim.y, 22, '#6f0818', { speedMin: 28, speedMax: 178, sizeMin: 1.8, sizeMax: 4.8, lifeMin: 0.28, lifeMax: 0.78, glow: false });
+        spawnParticles(victim.x, victim.y, 9, '#b91e34', { speedMin: 18, speedMax: 112, sizeMin: 1.2, sizeMax: 3.2, lifeMin: 0.2, lifeMax: 0.52, glow: true });
+        addDecal(victim.x + rand(-5, 5), victim.y + rand(-5, 5), rand(17, 25), 'rgba(89,5,17,0.72)');
+        if (G.player && dist(G.player.x, G.player.y, victim.x, victim.y) < 680) shakeCamera(4.8);
+      }
+      if (progress >= 0.78 && !k._dreadExecFinal) {
+        k._dreadExecFinal = true;
+        spawnParticles(victim.x, victim.y, 14, '#4b0612', { speedMin: 20, speedMax: 120, sizeMin: 1.5, sizeMax: 3.8, lifeMin: 0.22, lifeMax: 0.58, glow: false });
+        addDecal(victim.x + rand(-10, 10), victim.y + rand(-8, 8), rand(20, 28), 'rgba(76,4,16,0.72)');
+      }
+    } else if (k) {
+      k._dreadExecKey = null;
+      k._dreadExecImpact = false;
+      k._dreadExecFinal = false;
+    }
+  };
+
+  // Tighten the survivor's field of view. The camera still eases and recentres
+  // using the original code; only its render zoom changes. Killer camera is untouched.
+  const baseRender = render;
+  render = function () {
+    const baseZoom = view.zoom;
+    const survivorActive = G.screen === 'playing' && !G.playerIsKiller && G.player && (G.player.state === 'alive' || G.player.state === 'downed');
+    const zoomBoost = survivorActive ? (G.player.state === 'downed' ? 1.13 : 1.19) : (G.playerIsKiller && G.player && G.player.execTimer > 0 ? 1.10 : 1);
+    view.zoom = baseZoom * zoomBoost;
+    try { baseRender(); }
+    finally { view.zoom = baseZoom; }
+  };
+
+  // During a flicker, temporarily increase the lighting system's blackout input.
+  // This also contracts its ray-cast radius, not just a flat screen overlay.
+  const baseDrawLighting = drawLighting;
+  drawLighting = function () {
+    const h = G.haunt;
+    if (!G.playerIsKiller && h && (h.lightFlicker || 0) > 0) {
+      const pulse = Math.abs(Math.sin(G.time * 63 + (h.lightFlickerSeed || 0)));
+      const dip = (0.38 + pulse * 0.62) * (h.lightFlickerPower || 0.65);
+      const oldBlackout = h.blackout || 0;
+      h.blackout = Math.max(oldBlackout, 0.38 + dip * 0.9);
+      try { baseDrawLighting(); }
+      finally { h.blackout = oldBlackout; }
+    } else baseDrawLighting();
+  };
+
+  // World-space execution choreography: the Hollow reaches, strikes, and looms
+  // over the victim; layered claw arcs and blood bursts make the finish legible.
+  const baseDrawWorld = drawWorld;
+  drawWorld = function () {
+    baseDrawWorld();
+    const k = G.killer, victim = getExecutionVictim();
+    if (!k || !victim || !(k.execTimer > 0)) return;
+    const duration = executionDuration(k);
+    const p = clamp(k.execTimer / duration, 0, 1);
+    const ang = Math.atan2(victim.y - k.y, victim.x - k.x);
+    const pulse = 0.55 + 0.45 * Math.sin(G.time * 24);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(k.x, k.y);
+    ctx.rotate(ang);
+    const reach = 12 + 22 * smoothstep(0.04, 0.47, p);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = `rgba(16,8,13,${0.9 - p * 0.18})`; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(4, -8); ctx.quadraticCurveTo(18 + reach * 0.25, -22, reach + 18, -5); ctx.stroke();
+    ctx.strokeStyle = `rgba(130,20,39,${0.38 + pulse * 0.28})`; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(4, -8); ctx.quadraticCurveTo(18 + reach * 0.25, -22, reach + 18, -5); ctx.stroke();
+    // claw tips
+    for (let i = -1; i <= 1; i++) {
+      ctx.strokeStyle = `rgba(213,205,194,${0.42 + pulse * 0.25})`; ctx.lineWidth = 1.7;
+      ctx.beginPath(); ctx.moveTo(reach + 18, -5 + i * 3); ctx.lineTo(reach + 25, -8 + i * 4); ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(victim.x, victim.y);
+    ctx.globalCompositeOperation = 'lighter';
+    const ring = 22 + p * 14 + pulse * 3;
+    ctx.strokeStyle = `rgba(160,14,34,${0.18 + pulse * 0.22})`; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(0, 3, ring, 13 + p * 3, Math.sin(G.time * 8) * 0.1, 0, TAU); ctx.stroke();
+    if (p > 0.2) {
+      const slashAlpha = clamp((p - 0.18) * 2.2, 0, 0.82) * (0.68 + pulse * 0.32);
+      ctx.globalAlpha = slashAlpha;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const offset = (i - 1) * 8;
+        const sweep = (p * 1.6 + i * 0.34) % 1;
+        ctx.strokeStyle = i === 1 ? 'rgba(255,80,100,0.9)' : 'rgba(115,7,22,0.96)';
+        ctx.lineWidth = i === 1 ? 2.7 : 4.2;
+        ctx.beginPath();
+        ctx.moveTo(-20 + sweep * 9, -12 + offset);
+        ctx.quadraticCurveTo(-1, -3 + offset * 0.25, 18 - sweep * 6, 12 + offset * 0.45);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (p > 0.68) {
+      ctx.fillStyle = `rgba(104,5,21,${0.12 + pulse * 0.16})`;
+      ctx.beginPath(); ctx.ellipse(0, 7, 27 + pulse * 4, 16, 0, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Give the killer a heavier, more deliberate execution pose. The existing
+  // killer sprite remains unchanged when no execution is in progress.
+  const baseDrawKiller = drawKiller;
+  drawKiller = function (k) {
+    baseDrawKiller(k);
+    if (!k || !(k.execTimer > 0) || G.screen !== 'playing') return;
+    const victim = getExecutionVictim();
+    if (!victim) return;
+    const p = clamp(k.execTimer / executionDuration(k), 0, 1);
+    ctx.save();
+    ctx.translate(k.x, k.y);
+    ctx.rotate(k.faceAngle || Math.atan2(victim.y - k.y, victim.x - k.x));
+    const lift = Math.sin(Math.min(1, p * 2.7) * Math.PI) * 7;
+    ctx.strokeStyle = 'rgba(5,4,9,0.96)'; ctx.lineWidth = 7.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(3, -8); ctx.quadraticCurveTo(16 + lift, -18 - lift, 25 + lift, -4); ctx.stroke();
+    ctx.strokeStyle = `rgba(125,12,34,${0.44 + 0.25 * Math.sin(G.time * 22)})`; ctx.lineWidth = 2.7;
+    ctx.beginPath(); ctx.moveTo(3, -8); ctx.quadraticCurveTo(16 + lift, -18 - lift, 25 + lift, -4); ctx.stroke();
+    ctx.restore();
+  };
+
+  // Clear cloned overlays when returning to the menu, and cancel any pending
+  // scare animation so it cannot flash over the title screen.
+  const baseGoMenu = goMenu;
+  goMenu = function () {
+    randomScareToken++;
+    if (randomScareLayer) randomScareLayer.classList.remove('active');
+    return baseGoMenu();
+  };
+
+  try { document.documentElement.classList.add('dread-unleashed'); } catch (_) {}
+})();
+</script>
+
 </body>
 </html>
